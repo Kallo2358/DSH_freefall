@@ -83,6 +83,10 @@ $env:TEST_USER_SKILL="1"; node verify.mjs --live
 - 运行安装目录下的 `uninstall.ps1`
 - 或双击便携包中的 `卸载 DSH-Freefall.cmd`
 
+## 反馈与交流
+
+如遇到安装或使用问题、需要反馈 Bug 或提出功能建议，请直接通过 [GitHub Issues](https://github.com/Kallo2358/DSH_freefall/issues) 提交；也欢迎通过 Pull Request 参与改进。
+
 ## 致谢与许可
 
 本项目基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) 构建，遵循 MIT 许可协议（详见 [LICENSE](LICENSE) 与 [FREEFALL-LICENSE.txt](FREEFALL-LICENSE.txt)）。
