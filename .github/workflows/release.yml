@@ -1,0 +1,49 @@
+name: Build & Publish Windows Installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.3.0-dsh-win1)"
+        required: true
+        default: "v0.3.0-dsh-win1"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Windows installer & portable zip
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build_installer.ps1
+          Get-ChildItem .\dist
+
+      - name: Create GitHub Release & upload artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: "DSH Freefall for Windows (${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }})"
+          body: |
+            面向 **Windows 10 / 11 + DeepSeek Harness (DSH)** 的 Freefall 桌面自主操控适配版（基于 `walidboulanouar/freefall` v0.3.0）。
+
+            ### 主要特性
+            - **一次授权，完整推理自主连续操控（`freefall_desktop_task`）**：任务前顶部弹出一次中文确认胶囊，授权后自主连续执行，仅在高风险不可逆操作时二次确认。
+            - **整屏呼吸发光边框 + 中文水滴 UI + 系统光标接管**：操控期间全屏橙色边框与顶部状态横幅，自动切换 Freefall 水滴系统光标，结束/取消/异常退出均自动恢复。
+            - **用户优先礼让**：动鼠标或敲键盘即自动暂停礼让，停手后自动恢复；双击 `Esc` 或点停止按钮立即终止。
+            - **全屏 UIA 识别与效率优化**：并行采集截屏与 Windows UI Automation 控件树，单轮支持多步连发。
+
+            ### 下载说明
+            - **`DSH-Freefall-Setup.exe`**（推荐）：双击运行中文图形化安装向导，安装完成后从系统托盘彻底退出并重启 DeepSeek Harness 即可使用。
+            - **`DSH-Freefall-Portable.zip`**：解压后双击 `安装 DSH-Freefall.cmd` 安装，双击 `卸载 DSH-Freefall.cmd` 卸载。
+          files: |
+            dist/DSH-Freefall-Setup.exe
+            dist/DSH-Freefall-Portable.zip
