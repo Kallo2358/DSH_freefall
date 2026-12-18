@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Path $PayloadDir, $PortableDir, $IExpressDir -Forc
 
 Write-Output "=== Staging clean portable payload (zero secrets, zero hardcoded paths) ==="
 $runtimeFiles = @(
-    "server.py", "agent_loop.py", "ui_tree.py", "companion.py", "hud.py",
+    "server.py", "agent_loop.py", "tutorial_research.py", "ui_tree.py", "companion.py", "hud.py",
     "sys_cursor.py", "dsh_integrate.py", "desktop-rule.md", "AGENTS.md",
     "FREEFALL-LICENSE.txt", "README.md"
 )

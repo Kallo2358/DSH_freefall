@@ -61,7 +61,24 @@ async def main():
     assert agent_loop.is_blocked_shell_open("powershell", "打开 PowerShell 终端查看版本") is False
     _, json_cmds = agent_loop.extract_plan('{"plan":"1. A | 2. B","memory":"ok","commands":["click 100 200","done \\"ok\\""]}')
     assert any(c.startswith("plan ") for c in json_cmds) and "click 100 200" in json_cmds
-    print("extended DSL + #N + shell guard OK")
+
+    # 1c. Learn-First Blueprint helpers + ime/stage_done/run_stage directives
+    from tutorial_research import domain_reference_notes, needs_blueprint_study
+    assert needs_blueprint_study("在 Blender 里建模一个徽章") is True
+    assert needs_blueprint_study("打开记事本") is False
+    assert needs_blueprint_study("打开记事本", user_blueprint="1. 打开记事本") is True
+    assert "ime en" in domain_reference_notes("在 Blender 里建模一个徽章")
+    d_ime = agent_loop.parse_extended_line("ime en")
+    assert d_ime and d_ime.kind == "ime" and d_ime.text == "en"
+    d_sd = agent_loop.parse_extended_line("stage_done 1")
+    assert d_sd and d_sd.kind == "stage_done" and d_sd.text == "1"
+    d_sr = agent_loop.parse_extended_line("run_stage 2")
+    assert d_sr and d_sr.kind == "run_stage" and d_sr.text == "2"
+    bp = agent_loop.parse_master_blueprint(
+        '{"learned_summary":"Blender 徽章","stages":[{"id":1,"title":"清场","verify":"已清场","needs_visual":false,"commands":["focus \\"Blender\\"","ime en","press a","press x","press return"]},{"id":2,"title":"加柱体","verify":"有圆盘","needs_visual":true,"commands":["press s","press z","type \\"0.12\\"","press return"]}]}'
+    )
+    assert bp is not None and len(bp.stages) == 2 and bp.stages[0].needs_visual is False and bp.stages[1].needs_visual is True
+    print("extended DSL + #N + blueprint + IME + shell guard OK")
 
     # 2. Single confirmation -> multi-step batch -> done
     hud = DummyHud()
