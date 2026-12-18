@@ -368,14 +368,15 @@ def draw_cursor_on_image(
     y = round((py - display.y) * img.height / display.height_pt)
     out = img.copy()
     draw = ImageDraw.Draw(out)
+    # Compact, razor-sharp pointer polygon anchored at exact tip (x, y) so it never covers adjacent buttons
     arrow = [
         (x, y),
-        (x, y + 22),
-        (x + 6, y + 17),
-        (x + 10, y + 25),
-        (x + 13, y + 23),
-        (x + 9, y + 15),
-        (x + 16, y + 15),
+        (x, y + 16),
+        (x + 4, y + 12),
+        (x + 7, y + 18),
+        (x + 9, y + 17),
+        (x + 6, y + 11),
+        (x + 12, y + 11),
     ]
     shadow = [(ax + 1, ay + 1) for ax, ay in arrow]
     draw.polygon(shadow, fill=(0, 0, 0), outline=(0, 0, 0))
@@ -435,7 +436,7 @@ def build_zoom_crop(frame: Frame, x: int, y: int, rw: int, rh: int, cursor_pt: t
 
     span_x = x2 - x1
     span_y = y2 - y1
-    step = 20 if max(span_x, span_y) <= 220 else 50
+    step = 20 if max(span_x, span_y) <= 380 else 50
     gx = ((x1 // step) + 1) * step
     while gx < x2:
         lx = int((gx - x1) * cw / span_x)
@@ -1035,37 +1036,57 @@ def frame_diff_ratio(prev_jpeg: bytes | None, curr_jpeg: bytes | None) -> float:
 
 
 def annotate_frame_for_planner(frame: Frame, cursor_pt: tuple[int, int] | None = None) -> bytes:
-    """Overlay a 4-edge 0-1000 visual coordinate grid and live cursor crosshair for accurate VLM grounding."""
+    """Overlay a crisp 4-edge 0-1000 grid (100-unit major + translucent 50-unit midlines) and live cursor tip."""
     if not frame.jpeg:
         return frame.jpeg
     try:
-        img = PILImage.open(io.BytesIO(frame.jpeg)).convert("RGB")
+        base = PILImage.open(io.BytesIO(frame.jpeg)).convert("RGBA")
     except Exception:
         return frame.jpeg
-    w, h = img.size
-    draw = ImageDraw.Draw(img)
+    w, h = base.size
+    overlay = PILImage.new("RGBA", (w, h), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
 
+    # Subtle translucent 50-unit midlines across the entire screen for high first-click precision
+    for gx in range(50, 1000, 100):
+        x = int(gx * w / 1000)
+        odraw.line([(x, 0), (x, h)], fill=(100, 235, 255, 55), width=1)
+    for gy in range(50, 1000, 100):
+        y = int(gy * h / 1000)
+        odraw.line([(0, y), (w, y)], fill=(100, 235, 255, 55), width=1)
+
+    # Translucent 100-unit major orange gridlines
     for gx in range(100, 1000, 100):
         x = int(gx * w / 1000)
-        draw.line([(x, 0), (x, h)], fill=(255, 115, 65), width=1)
+        odraw.line([(x, 0), (x, h)], fill=(255, 120, 65, 140), width=1)
+    for gy in range(100, 1000, 100):
+        y = int(gy * h / 1000)
+        odraw.line([(0, y), (w, y)], fill=(255, 120, 65, 140), width=1)
+
+    img = PILImage.alpha_composite(base, overlay).convert("RGB")
+    draw = ImageDraw.Draw(img)
+
+    # High-contrast 100-unit yellow labels & 50-unit cyan edge ticks on all 4 edges
+    for gx in range(100, 1000, 100):
+        x = int(gx * w / 1000)
         for y0 in (2, h - 15):
             draw.rectangle([(x - 12, y0), (x + 15, y0 + 13)], fill=(0, 0, 0))
             draw.text((x - 10, y0 + 1), str(gx), fill=(255, 235, 90))
     for gy in range(100, 1000, 100):
         y = int(gy * h / 1000)
-        draw.line([(0, y), (w, y)], fill=(255, 115, 65), width=1)
         for x0 in (2, w - 30):
             draw.rectangle([(x0, y - 6), (x0 + 28, y + 7)], fill=(0, 0, 0))
             draw.text((x0 + 2, y - 5), str(gy), fill=(255, 235, 90))
-
     for gy in range(50, 1000, 100):
         y = int(gy * h / 1000)
-        draw.line([(w - 10, y), (w, y)], fill=(100, 235, 255), width=1)
-        draw.line([(0, y), (10, y)], fill=(100, 235, 255), width=1)
+        for x0 in (2, w - 26):
+            draw.rectangle([(x0, y - 5), (x0 + 24, y + 6)], fill=(0, 0, 0))
+            draw.text((x0 + 2, y - 5), str(gy), fill=(110, 235, 255))
     for gx in range(50, 1000, 100):
         x = int(gx * w / 1000)
-        draw.line([(x, h - 10), (x, h)], fill=(100, 235, 255), width=1)
-        draw.line([(x, 0), (x, 10)], fill=(100, 235, 255), width=1)
+        for y0 in (2, h - 13):
+            draw.rectangle([(x - 10, y0), (x + 13, y0 + 11)], fill=(0, 0, 0))
+            draw.text((x - 9, y0), str(gx), fill=(110, 235, 255))
 
     if cursor_pt is not None and frame.display and frame.display.width_pt > 0 and frame.display.height_pt > 0:
         d = frame.display
@@ -1073,17 +1094,17 @@ def annotate_frame_for_planner(frame: Frame, cursor_pt: tuple[int, int] | None =
         cy_norm = max(0, min(1000, round((cursor_pt[1] - d.y) * 1000 / d.height_pt)))
         cx = int(cx_norm * w / 1000)
         cy = int(cy_norm * h / 1000)
-        draw.ellipse([(cx - 7, cy - 7), (cx + 7, cy + 7)], outline=(0, 255, 255), width=2)
-        draw.line([(cx - 12, cy), (cx + 12, cy)], fill=(0, 255, 255), width=2)
-        draw.line([(cx, cy - 12), (cx, cy + 12)], fill=(0, 255, 255), width=2)
+        draw.ellipse([(cx - 6, cy - 6), (cx + 6, cy + 6)], outline=(0, 255, 255), width=2)
+        draw.line([(cx - 10, cy), (cx + 10, cy)], fill=(0, 255, 255), width=1)
+        draw.line([(cx, cy - 10), (cx, cy + 10)], fill=(0, 255, 255), width=1)
         tag = f"CUR({cx_norm},{cy_norm})"
-        tx = min(w - 92, cx + 10)
+        tx = min(w - 92, cx + 14)
         ty = max(18, cy - 18)
         draw.rectangle([(tx - 2, ty - 2), (tx + 86, ty + 12)], fill=(0, 0, 0))
         draw.text((tx, ty), tag, fill=(0, 255, 255))
 
     buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=76)
+    img.save(buf, "JPEG", quality=80)
     return buf.getvalue()
 
 

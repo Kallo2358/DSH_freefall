@@ -301,10 +301,16 @@ class Pill(Glass):
         area = screen.availableGeometry()
         width = min(area.width() - 24, max(140, fm.horizontalAdvance(label) + (270 if state == 'Confirm' else 82)))
         self.resize(width, 66)
-        x = max(area.left(), min(area.right() - width, pos.x() + 12 - width // 2))
-        y = pos.y() + 27 if pos.y() + 97 < area.bottom() else pos.y() - 75
-        if y < area.top() + 42:
-            y = area.top() + 44
+        if state == 'Confirm':
+            x = max(area.left(), min(area.right() - width, pos.x() + 12 - width // 2))
+            y = pos.y() + 27 if pos.y() + 97 < area.bottom() else pos.y() - 75
+            if y < area.top() + 42:
+                y = area.top() + 44
+        else:
+            # Dock non-confirm status/stop pill cleanly in bottom-left corner so it NEVER
+            # covers dialogs, menus, or buttons near the cursor and never intercepts clicks!
+            x = area.left() + 18
+            y = area.bottom() - 72
         self.move(x, y)
         self.update()
 
@@ -478,9 +484,6 @@ def tick():
         timer.setInterval(16)
     pos = anchor if state == 'Confirm' else QCursor.pos()
     drop.follow(pos)
-    if state == 'Working' or (state in ('Thinking', 'Yield') and not pill.underMouse() and (pos - anchor).manhattanLength() > 80):
-        anchor = pos
-        pill.place(pos)
     pill.update()
     if glow is not None:
         glow.update()
