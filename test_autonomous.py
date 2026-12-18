@@ -32,11 +32,36 @@ def fake_frame(clock):
 
 
 async def main():
-    # 1. Config loader reads wb2api without error
+    # 1. Config loader reads wb2api without error and skips generic "auto"
     cfg = agent_loop.load_planner_config()
     assert cfg.base_url.startswith("http://127.0.0.1:"), cfg.base_url
     assert cfg.model == "deepseek-v4.1-flash", cfg.model
     print("planner config OK:", cfg.base_url, cfg.model, cfg.reasoning_effort)
+
+    # 1b. Extended DSL parser: plan, step, open, focus, #N elements, shell guard, JSON fallback
+    from ui_tree import UIElement
+    elems = [
+        UIElement(1, "按钮", "保存", 820, 910),
+        UIElement(2, "输入框", "文件名", 400, 860, is_focused=True),
+    ]
+    d_plan = agent_loop.parse_extended_line("plan 1. 打开记事本 | 2. 输入并保存")
+    assert d_plan and d_plan.kind == "plan" and "打开记事本" in d_plan.text
+    d_step = agent_loop.parse_extended_line("step 1/2 打开记事本")
+    assert d_step and d_step.kind == "step" and d_step.text == "1/2 打开记事本"
+    d_open = agent_loop.parse_extended_line('open "notepad"')
+    assert d_open and d_open.kind == "open" and d_open.text == "notepad"
+    d_focus = agent_loop.parse_extended_line('focus "Blender"')
+    assert d_focus and d_focus.kind == "focus" and d_focus.text == "Blender"
+    d_click_el = agent_loop.parse_extended_line("click #1", ui_elems=elems)
+    assert d_click_el and d_click_el.kind == "cmd" and d_click_el.cmds[0].args["x"] == 820 and d_click_el.ui_target.name == "保存"
+    d_type_el = agent_loop.parse_extended_line('type #2 "hello.txt"', ui_elems=elems)
+    assert d_type_el and d_type_el.kind == "cmd" and len(d_type_el.cmds) == 3 and d_type_el.cmds[2].args["text"] == "hello.txt"
+    assert agent_loop.is_blocked_shell_open("powershell", "在桌面新建文本文档") is True
+    assert agent_loop.is_blocked_shell_open("notepad", "在桌面新建文本文档") is False
+    assert agent_loop.is_blocked_shell_open("powershell", "打开 PowerShell 终端查看版本") is False
+    _, json_cmds = agent_loop.extract_plan('{"plan":"1. A | 2. B","memory":"ok","commands":["click 100 200","done \\"ok\\""]}')
+    assert any(c.startswith("plan ") for c in json_cmds) and "click 100 200" in json_cmds
+    print("extended DSL + #N + shell guard OK")
 
     # 2. Single confirmation -> multi-step batch -> done
     hud = DummyHud()
