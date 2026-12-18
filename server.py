@@ -31,6 +31,7 @@ from agent_loop import (
     is_high_risk_confirm,
     run_autonomous_task,
 )
+from computer_session import DesktopSession
 
 server = build()
 lock = asyncio.Lock()
@@ -40,6 +41,12 @@ clock = SessionClock()
 confirm = hud.confirm
 grant_until = 0.0
 GRANT_TTL_S = 120.0
+desktop_session = DesktopSession(
+    hud=hud,
+    gate=gate,
+    clock=clock,
+    confirm_task_fn=hud.confirm_task,
+)
 
 
 def window(hwnd):
@@ -77,9 +84,48 @@ def _revoke_grant():
 
 
 @server.tool()
+async def freefall_computer(
+    actions: list[dict | str] | None = None,
+    goal: str = "",
+    phase: str = "",
+    zoom: list[int] | None = None,
+    done: str = "",
+    dry_run: bool = False,
+):
+    """【首选主力】Claude Computer Use 风格桌面直接操控工具：由你自己的完整大模型直接看屏、思考并流畅批量操作 Windows（无中间小模型降智，无 300s 黑盒卡死，一次确认后全程不再弹中途高风险框）。
+    用法：
+    - 观察屏幕：只传 actions=[]（可附 zoom=[x,y,w,h] 返回 2.5 倍局部放大图），立即返回带 0-1000 刻度与光标的高清截图 + 全屏 #N UIA 控件列表。
+    - 批量流畅操作：传 goal（首次弹窗提示）、phase（顶部实时进度）与 actions（1-20 条连贯动作，支持对象或简写字符串）：
+      * {"type":"focus","window":"Blender"} / {"type":"open","target":"notepad"} / {"type":"ime","mode":"en"}
+      * {"type":"click","x":200,"y":260} 或 {"type":"click","element":5}（优先用 UI 列表 #N 精准点击）
+      * {"type":"double_click",...} / {"type":"right_click",...} / {"type":"move",...}
+      * {"type":"drag","x1":500,"y1":500,"x2":650,"y2":420,"button":"middle"}（中键旋转 Blender 视角）
+      * {"type":"scroll","x":500,"y":500,"dy":-300} / {"type":"type","text":"你好"} / {"type":"key","keys":"shift+a"}（支持 numpad1/3/7/.，Blender 单键前自动切英文输入法） / {"type":"wait","ms":200}
+    - 结束任务：亲眼在截图验证完成后传 done="简短中文完成总结"（可与最后一批 actions 一起传），自动恢复用户原鼠标并关闭边框。
+    - 若返回 status="stopped_by_user" 或 "cancelled"，立即停手向用户汇报。"""
+    global ticket
+    async with lock:
+        ticket = None
+        _revoke_grant()
+        meta, img_bytes, zoom_bytes = await desktop_session.run_batch(
+            actions=actions,
+            goal=goal,
+            phase=phase,
+            zoom=zoom,
+            done=done,
+            dry_run=dry_run,
+        )
+        out: list = [json.dumps(meta, ensure_ascii=False)]
+        if img_bytes:
+            out.append(Image(data=img_bytes, format="jpeg"))
+        if zoom_bytes:
+            out.append(Image(data=zoom_bytes, format="jpeg"))
+        return out
+
+
+@server.tool()
 async def freefall_desktop_task(task: str, max_steps: int = 25, dry_run: bool = False, blueprint: str = ""):
-    """完整桌面操控任务（首选主力入口）。只需任务开始前一次中文确认，授权后开启整屏发光边框与系统水滴光标，全程流式连贯执行真实鼠键操作（中途不再弹高风险确认框；你动鼠标/键盘时自动礼让，停手后自动继续；双击 Esc 或点停止按钮彻底结束）。
-    对于 Blender 建模、设计或陌生软件等复杂任务，先用 web_search/web_fetch 学透纯图形界面步骤，整理成精炼的 4-8 阶段 GUI 蓝图（<=600字，只写快捷键、比例与校验点）传入 blueprint 参数，Freefall 会立即按蓝图流畅执行。完成后返回执行摘要与最终验证截图。"""
+    """备用后台自动循环入口。日常操控电脑请优先直接使用 freefall_computer，由主模型亲自看屏批量操作，更聪明更顺畅。"""
     global ticket
     async with lock:
         ticket = None

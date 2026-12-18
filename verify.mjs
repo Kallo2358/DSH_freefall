@@ -14,7 +14,7 @@ assert.ok(candidate)
 const skill = await p.get(candidate,{})
 assert.equal(skill.invocation.userInvocable,true); assert.equal(skill.invocation.modelInvocable,false)
 assert.equal(skill.path,resolve(globalSkill?process.env.USERPROFILE:cwd,'.dsh/skills/freefall/SKILL.md'))
-const expectedTools = 'observe run_task task_status tasks act decide point stop set_mode desktop_task window input'.split(' ')
+const expectedTools = 'observe run_task task_status tasks act decide point stop set_mode computer desktop_task window input'.split(' ')
 for(const tool of expectedTools) assert.ok(skill.content.includes('freefall_'+tool), 'missing in skill: '+tool)
 console.log(skill.source,skill.name,skill.invocation,expectedTools.length+' tools referenced')
 await p.dispose()
@@ -29,7 +29,7 @@ if(process.argv.includes('--live')){
     tools:{register(def){registered.push(def.name);return ()=>{}}}}
   try {
     await apply(ctx,{...config,failOnStartupError:true})
-    console.log(registered); assert.equal(registered.length,12)
+    console.log(registered); assert.equal(registered.length,13)
     for(const name of expectedTools)
       assert.ok(registered.includes('mcp__freefall__freefall_'+name),name)
   } finally {for(const dispose of disposers.reverse()) await dispose?.()}
