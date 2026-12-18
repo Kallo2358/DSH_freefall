@@ -331,11 +331,24 @@ def load_planner_config() -> PlannerConfig:
     )
 
 
+_BENIGN_CONFIRM_SUBSTRINGS = (
+    "focused element is unknown",
+    "multiline text presses return",
+    "too long to check",
+    "fast path withdrawn",
+    "no usable risk score",
+)
+
+
 def is_high_risk_confirm(verdict) -> bool:
-    """True when SafetyGate flags a real irreversible/high-risk action (not missing macOS AX focus)."""
+    """True ONLY when SafetyGate flags a genuine irreversible/high-risk action
+    (e.g. Shift+Delete, Alt+F4/Ctrl+Q, Ctrl+Enter send, Defender/security tampering,
+    shell injection, or risky Pay/Send/Delete/Password targets) — NOT benign heuristics
+    like unknown AX focus or typing newlines."""
     if verdict.action not in ("confirm", "ask"):
         return False
-    return "focused element is unknown" not in (verdict.reason or "").lower()
+    reason = (verdict.reason or "").lower()
+    return not any(sub in reason for sub in _BENIGN_CONFIRM_SUBSTRINGS)
 
 
 def describe_command_zh(cmd: Command) -> str:
@@ -599,6 +612,22 @@ def parse_extended_line(
     # Standard Freefall command
     cmd = parse_line(s, width=width, height=height)
     if isinstance(cmd, Command):
+        # Cleanly split a single trailing `\n` in `type "foo\n"` into `type "foo"` + `press return`
+        # so numeric/single-line fields (e.g. Blender transforms) submit reliably without triggering newline quirks.
+        if cmd.verb == "type":
+            txt = str(cmd.args.get("text") or "")
+            if txt.endswith("\n") and "\n" not in txt[:-1]:
+                body = txt[:-1]
+                cmds_out: list[Command] = []
+                if body:
+                    c_type = parse_line(f"type {json.dumps(body, ensure_ascii=False)}", width=width, height=height)
+                    if isinstance(c_type, Command):
+                        cmds_out.append(c_type)
+                c_ret = parse_line("press return", width=width, height=height)
+                if isinstance(c_ret, Command):
+                    cmds_out.append(c_ret)
+                if cmds_out:
+                    return ParsedDirective("cmd", cmds=cmds_out, raw=s)
         return ParsedDirective("cmd", cmds=[cmd], raw=s)
     return None
 
@@ -950,7 +979,7 @@ async def compile_master_blueprint(
         "CRITICAL RULES FOR THE BLUEPRINT:\n"
         "1. Strictly use real visible GUI actions (viewport, menus, panels, shortcuts, modifiers). NEVER bypass GUI by opening a Python Console/PowerShell/terminal to run scripts unless explicitly asked.\n"
         "2. Split the task into 3 to 7 clear logical stages (e.g. for Blender modeling: Stage 1 focus Blender + `ime en` + clear scene + open Shift+A menu; Stage 2 click Mesh->Cylinder & scale base disc; Stage 3 duplicate/extrude/inset raised rim & emblem centerpiece; Stage 4 add bevel/smooth shading & final visual check).\n"
-        "3. Mark `needs_visual: false` ONLY for stages whose commands are 100% deterministic without needing to read unseen menu/button coordinates (e.g. `focus \"Blender\"`, `ime en`, `click 450 450`, `press a`, `press x`, `wait 120`, `press return`, `press shift+a`, OR exact numeric transform/extrude/inset/bevel macros like `press s`, `press z`, `type \"0.12\"`, `press return`, `press shift+d`, `press return`, `press s`, `type \"0.85\"`, `press return`).\n"
+        "3. Mark `needs_visual: false` ONLY for stages whose commands are 100% deterministic without needing to read unseen menu/button coordinates (e.g. `focus \"Blender\"`, `ime en`, `click 200 260`, `press a`, `press x`, `wait 120`, `press return`, `press shift+a`, OR exact numeric transform/extrude/inset/bevel macros like `press s`, `press z`, `type \"0.12\"`, `press return`, `press shift+d`, `press return`, `press s`, `type \"0.85\"`, `press return`). Note: in Blender, ALWAYS click `(200, 260)` (not `450 450`) to dismiss any splash screen & focus the 3D Viewport, NEVER type comma-separated `X,Y,Z`, and ALWAYS use separate `press return` instead of `\\n` inside `type`!\n"
         "4. Mark `needs_visual: true` for stages that must visually locate & click a newly opened menu/dialog/panel item (like clicking `网格 -> 柱体` after `Shift+A` or clicking a Modifier in the right panel), and STILL list the post-click keyboard macro commands in `commands` so the executor knows the full sequence to chain immediately after clicking!\n"
         "5. For Blender / hotkey apps, ALWAYS include `ime en` in Stage 1 so Chinese IME never breaks single-letter shortcuts!\n\n"
         "Allowed commands inside each stage's `commands` array:\n"
@@ -1534,6 +1563,11 @@ async def run_autonomous_task(
 
     max_steps = max(1, min(int(max_steps or 25), 40))
     hud.reset()
+    # Reset any accumulated typed-line buffer from earlier tasks so SafetyGate starts clean
+    if hasattr(gate, "typed_line"):
+        gate.typed_line = ""
+    if hasattr(gate, "typed_overflow"):
+        gate.typed_overflow = False
 
     if not dry_run:
         approved = await asyncio.to_thread(confirm_task_fn, task_clean)
@@ -2149,6 +2183,7 @@ async def run_autonomous_task(
                                 continue
 
                             if is_high_risk_confirm(verdict) and not dry_run:
+                                saved_fg_hwnd = gui.GetForegroundWindow()
                                 await pause_monitor()
                                 hud.point = _cmd_target_point(cmd, action_frame)
                                 ok = await asyncio.to_thread(
@@ -2170,7 +2205,12 @@ async def run_autonomous_task(
                                     )
                                     cancel_stream = True
                                     break
-                                await asyncio.sleep(0.30)
+                                if saved_fg_hwnd:
+                                    try:
+                                        ctypes.windll.user32.SetForegroundWindow(saved_fg_hwnd)
+                                    except Exception:
+                                        pass
+                                await asyncio.sleep(0.25)
                                 reset_step_executor()
                                 await resume_monitor()
 

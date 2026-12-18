@@ -78,7 +78,17 @@ async def main():
         '{"learned_summary":"Blender 徽章","stages":[{"id":1,"title":"清场","verify":"已清场","needs_visual":false,"commands":["focus \\"Blender\\"","ime en","press a","press x","press return"]},{"id":2,"title":"加柱体","verify":"有圆盘","needs_visual":true,"commands":["press s","press z","type \\"0.12\\"","press return"]}]}'
     )
     assert bp is not None and len(bp.stages) == 2 and bp.stages[0].needs_visual is False and bp.stages[1].needs_visual is True
-    print("extended DSL + #N + blueprint + IME + shell guard OK")
+
+    # 1d. SafetyGate false-positive suppression & trailing newline splitting
+    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "multiline text presses Return")) is False
+    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "the focused element is unknown")) is False
+    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "the typed line is over 200 characters, too long to check")) is False
+    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "deletes: forwarddelete+shift")) is True
+    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "quits or closes: f4+option")) is True
+    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "sends: control+return")) is True
+    d_nl = agent_loop.parse_extended_line('type "0.15\\n"')
+    assert d_nl and len(d_nl.cmds) == 2 and d_nl.cmds[0].verb == "type" and d_nl.cmds[0].args["text"] == "0.15" and d_nl.cmds[1].verb == "press"
+    print("extended DSL + #N + blueprint + IME + high-risk filter + shell guard OK")
 
     # 2. Single confirmation -> multi-step batch -> done
     hud = DummyHud()

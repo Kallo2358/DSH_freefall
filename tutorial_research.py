@@ -21,10 +21,10 @@ COMPLEX_TASK_RE = re.compile(
 
 BLENDER_GUI_CHEATSHEET = """[Blender 4.x Verified GUI Modeling Reference (English IME required for hotkeys!)]
 - Always run `ime en` before pressing single-letter shortcuts in Blender so Chinese IME never intercepts keys!
-- Viewport focus: click empty area inside 3D Viewport (around 450 450) before pressing viewport hotkeys.
+- Dismiss splash screen & focus 3D Viewport SAFELY: click the upper-left empty 3D Viewport margin `(200, 260)` (NEVER `(450, 450)`, which hits the centered Blender startup splash screen!).
 - Scene & Selection: `press a` (Select All), `press alt+a` (Deselect All), `press x` then `wait 120` then `press return` (Delete selected).
 - Add Mesh (works in BOTH Chinese & English Blender UI): `press shift+a` opens Add menu (`添加`) -> visually hover/click `网格 (Mesh)` -> click primitive (`柱体 Cylinder`, `经纬球 UV Sphere`, `立方体 Cube`, `平面 Plane`, `圆环 Torus`, `圆锥 Cone`, `圆环面 Circle`). Note: menu sub-items vary in position, so end the macro right after `press shift+a` (or hover `网格`) to click the exact item visually!
-- Exact Transforms (100% deterministic — CHAIN IN ONE MACRO!):
+- Exact Transforms (100% deterministic — CHAIN IN ONE MACRO! NEVER type comma-separated `X,Y,Z` or `\\n` inside `type`, always transform one axis at a time and use `press return`!):
   - Scale along axis: `press s`, `press z` (or `x`/`y`), `type "0.15"`, `press return`
   - Uniform scale: `press s`, `type "0.85"`, `press return`
   - Exclude axis (scale X&Y only): `press s`, `press shift+z`, `type "0.8"`, `press return`
