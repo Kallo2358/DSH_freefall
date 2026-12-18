@@ -78,8 +78,8 @@ def _revoke_grant():
 
 @server.tool()
 async def freefall_desktop_task(task: str, max_steps: int = 25, dry_run: bool = False, blueprint: str = ""):
-    """完整桌面操控任务（首选主力入口）。只需任务开始前一次中文确认，随后开启整屏发光边框与系统水滴光标，在本机先学透完整操作蓝图再流式连贯执行真实鼠键操作（仅高风险不可逆步骤再确认；你动鼠标/键盘时自动礼让，停手后自动继续；双击 Esc 或点停止按钮彻底结束）。
-    对于 Blender 建模、设计或陌生软件等复杂任务，可先用 web_search/web_fetch 搜教程学透纯图形界面步骤，再将完整分阶段鼠键操作方案传入 blueprint 参数，让 Freefall 按蓝图一口气连贯执行（若不传 blueprint，Freefall 也会在动手前自动先搜教程并编译完整分阶段蓝图）。完成后返回执行摘要、蓝图与最终验证截图。"""
+    """完整桌面操控任务（首选主力入口）。只需任务开始前一次中文确认，授权后开启整屏发光边框与系统水滴光标，全程流式连贯执行真实鼠键操作（中途不再弹高风险确认框；你动鼠标/键盘时自动礼让，停手后自动继续；双击 Esc 或点停止按钮彻底结束）。
+    对于 Blender 建模、设计或陌生软件等复杂任务，先用 web_search/web_fetch 学透纯图形界面步骤，整理成精炼的 4-8 阶段 GUI 蓝图（<=600字，只写快捷键、比例与校验点）传入 blueprint 参数，Freefall 会立即按蓝图流畅执行。完成后返回执行摘要与最终验证截图。"""
     global ticket
     async with lock:
         ticket = None

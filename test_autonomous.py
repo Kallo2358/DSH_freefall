@@ -79,16 +79,18 @@ async def main():
     )
     assert bp is not None and len(bp.stages) == 2 and bp.stages[0].needs_visual is False and bp.stages[1].needs_visual is True
 
-    # 1d. SafetyGate false-positive suppression & trailing newline splitting
+    # 1d. Mid-task high-risk popups disabled (user relies on one-time task confirm + Esc×2),
+    #     while catastrophic shell text is still hard-denied by SafetyGate; trailing newline splits cleanly.
     assert agent_loop.is_high_risk_confirm(Verdict("confirm", "multiline text presses Return")) is False
     assert agent_loop.is_high_risk_confirm(Verdict("confirm", "the focused element is unknown")) is False
-    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "the typed line is over 200 characters, too long to check")) is False
-    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "deletes: forwarddelete+shift")) is True
-    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "quits or closes: f4+option")) is True
-    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "sends: control+return")) is True
+    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "deletes: forwarddelete+shift")) is False
+    assert agent_loop.is_high_risk_confirm(Verdict("confirm", "quits or closes: f4+option")) is False
+    assert SafetyGate().text_rules("del /f /q C:\\Windows\\System32\\foo").action == "deny"
     d_nl = agent_loop.parse_extended_line('type "0.15\\n"')
     assert d_nl and len(d_nl.cmds) == 2 and d_nl.cmds[0].verb == "type" and d_nl.cmds[0].args["text"] == "0.15" and d_nl.cmds[1].verb == "press"
-    print("extended DSL + #N + blueprint + IME + high-risk filter + shell guard OK")
+    d_key = agent_loop.parse_extended_line("key shift+a")
+    assert d_key and d_key.cmds[0].verb == "press"
+    print("extended DSL + #N + blueprint + IME + no-midtask-popup + shell guard OK")
 
     # 2. Single confirmation -> multi-step batch -> done
     hud = DummyHud()
